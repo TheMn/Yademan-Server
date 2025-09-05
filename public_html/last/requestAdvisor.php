@@ -1,58 +1,84 @@
 <?php
+/**
+ * Submits a request from a student to an adviser.
+ *
+ * This script processes a POST request for a student to request an adviser.
+ * It checks if the specified adviser exists and, if so, inserts the request
+ * into the `Requests` table.
+ *
+ * POST parameters:
+ * - `UAdvisor`: The username of the adviser being requested.
+ * - `UUser`: The username of the student making the request.
+ * - `ReqText`: The text of the request message.
+ *
+ * @return void
+ */
 $servername = "localhost";
 $usernameDB = "id554796_leopard";
 $passwordDB = "m.emami1391";
 $dbname = "id554796_database1";
-$conn = new mysqli($servername, $usernameDB, $passwordDB, $dbname);
 
+// Establish a database connection
+$conn = new mysqli($servername, $usernameDB, $passwordDB, $dbname);
 if ($conn->connect_error) {
     die("Connection failed: " . $conn->connect_error);
 }
+
 try {
-    if (isset($_POST['UAdvisor']) && isset($_POST['ReqText']) && isset($_POST['UUser'])){
+    if (isset($_POST['UAdvisor']) && isset($_POST['ReqText']) && isset($_POST['UUser'])) {
         $usernamea = $_POST['UAdvisor'];
         $rtext = $_POST['ReqText'];
         $usernameu = $_POST['UUser'];
-        if (isUserExisted($usernamea, NULL, $conn, "advisor")) {
-            $sql = "INSERT INTO Requests (advisor,text,student) VALUES ('$usernamea','$rtext','$usernameu')";
-            if ($conn->query($sql))
+
+        // Check if the adviser exists before creating the request
+        if (isUserExisted($usernamea, null, $conn, "advisor")) {
+            $sql = "INSERT INTO Requests (advisor, text, student) VALUES ('$usernamea', '$rtext', '$usernameu')";
+            if ($conn->query($sql)) {
                 echo "Success";
-            else
+            } else {
                 echo "Failed";
-        }
-        else
+            }
+        } else {
             echo "AdvisorNotFound";
+        }
     } else {
         echo "NOT SET";
     }
-}catch (Exception $e){
-    echo "ERROE";
+} catch (Exception $e) {
+    echo "ERROR";
 }
-
 $conn->close();
 
-function isUserExisted($username = NULL, $email = NULL , $conn, $type)
+/**
+ * Checks if a user exists in the database by username or email.
+ *
+ * @param string|null $username The username to check.
+ * @param string|null $email The email to check (not used in this implementation).
+ * @param mysqli $conn The database connection object.
+ * @param string $type The type of user ('student' or 'adviser').
+ * @return bool True if the user exists, false otherwise.
+ */
+function isUserExisted($username = null, $email = null, $conn, $type)
 {
-    if ($type == "advisor")
+    if ($type == "advisor") {
         $tableName = "Advisors";
-    else
-        $tableName = "androidlogin";
-    if($username != NULL) {
-        $stmt = $conn->prepare("SELECT username from $tableName WHERE username = ?");
-        $stmt->bind_param("s", $username);
-    }
-    if($email != NULL){
-        $stmt = $conn->prepare("SELECT username from $tableName WHERE email = ?");
-        $stmt->bind_param("s", $email);
-    }
-    $stmt->execute();
-    $stmt->store_result();
-    if ($stmt->num_rows > 0) {
-        $stmt->close();
-        return true;
     } else {
-        $stmt->close();
+        $tableName = "androidlogin";
+    }
+
+    if ($username != null) {
+        $stmt = $conn->prepare("SELECT username FROM $tableName WHERE username = ?");
+        $stmt->bind_param("s", $username);
+    } elseif ($email != null) {
+        $stmt = $conn->prepare("SELECT username FROM $tableName WHERE email = ?");
+        $stmt->bind_param("s", $email);
+    } else {
         return false;
     }
+
+    $stmt->execute();
+    $stmt->store_result();
+    $num_rows = $stmt->num_rows;
+    $stmt->close();
+    return $num_rows > 0;
 }
-?>

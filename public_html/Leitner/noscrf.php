@@ -1,6 +1,9 @@
 <?php
 /**
- * NoCSRF, an anti CSRF token generation/checking class.
+ * NoCSRF, an anti-CSRF token generation/checking class.
+ *
+ * This class provides a simple way to protect forms against Cross-Site Request
+ * Forgery attacks by generating and validating unique tokens.
  *
  * Copyright (c) 2011 Thibaut Despoulain <http://bkcore.com/blog/code/nocsrf-php-class.html>
  * Licensed under the MIT license <http://www.opensource.org/licenses/mit-license.php>
@@ -10,69 +13,82 @@
  */
 class NoCSRF
 {
-
+    /**
+     * A flag to indicate whether to perform origin checks.
+     *
+     * @var bool
+     */
     protected static $doOriginCheck = false;
 
     /**
-     * Check CSRF tokens match between session and $origin.
-     * Make sure you generated a token in the form before checking it.
+     * Checks if the CSRF token from the request matches the one in the session.
      *
-     * @param String $key The session and $origin key where to find the token.
-     * @param Mixed $origin The object/associative array to retreive the token data from (usually $_POST).
-     * @param Boolean $throwException (Facultative) TRUE to throw exception on check fail, FALSE or default to return false.
-     * @param Integer $timespan (Facultative) Makes the token expire after $timespan seconds. (null = never)
-     * @param Boolean $multiple (Facultative) Makes the token reusable and not one-time. (Useful for ajax-heavy requests).
-     *
-     * @return Boolean Returns FALSE if a CSRF attack is detected, TRUE otherwise.
+     * @param string $key The key used to store the token in the session and the request.
+     * @param array $origin The source of the token (e.g., $_POST).
+     * @param bool $throwException Whether to throw an exception on failure.
+     * @param int|null $timespan The maximum age of the token in seconds.
+     * @param bool $multiple Whether the token can be used multiple times.
+     * @return bool True if the token is valid, false otherwise.
+     * @throws Exception If the CSRF check fails and `$throwException` is true.
      */
-    public static function check( $key, $origin, $throwException=true, $timespan=null, $multiple=true )
+    public static function check($key, $origin, $throwException = true, $timespan = null, $multiple = true)
     {
-        if ( !isset( $_SESSION[ 'csrf_' . $key ] ) )
-            if($throwException)
-                throw new Exception( 'Missing CSRF session token.' );
-            else
-                return false;
-
-        if ( !isset( $origin[ $key ] ) )
-            if($throwException)
-                throw new Exception( 'Missing CSRF form token.' );
-            else
-                return false;
-
-        // Get valid token from session
-        $hash = $_SESSION[ 'csrf_' . $key ];
-
-        // Free up session token for one-time CSRF token usage.
-        if(!$multiple)
-            $_SESSION[ 'csrf_' . $key ] = null;
-
-        // Origin checks
-        if( self::$doOriginCheck && sha1( $_SERVER['REMOTE_ADDR'] . $_SERVER['HTTP_USER_AGENT'] ) != substr( base64_decode( $hash ), 10, 40 ) )
-        {
-            if($throwException)
-                throw new Exception( 'Form origin does not match token origin.' );
-            else
-                return false;
+        if (!isset($_SESSION['csrf_' . $key])) {
+            if ($throwException) {
+                throw new Exception('Missing CSRF session token.');
+            }
+            return false;
         }
-        // Check if session token matches form token
-        if ( $origin[ $key ] != $hash )
-            if($throwException)
-                throw new Exception( 'Invalid CSRF token.' );
-            else
-                return false;
+
+        if (!isset($origin[$key])) {
+            if ($throwException) {
+                throw new Exception('Missing CSRF form token.');
+            }
+            return false;
+        }
+
+        // Get the token from the session
+        $hash = $_SESSION['csrf_' . $key];
+
+        // Invalidate the token for one-time use
+        if (!$multiple) {
+            $_SESSION['csrf_' . $key] = null;
+        }
+
+        // Perform origin check if enabled
+        if (self::$doOriginCheck && sha1($_SERVER['REMOTE_ADDR'] . $_SERVER['HTTP_USER_AGENT']) != substr(base64_decode($hash), 10, 40)) {
+            if ($throwException) {
+                throw new Exception('Form origin does not match token origin.');
+            }
+            return false;
+        }
+
+        // Check if the session token matches the form token
+        if ($origin[$key] != $hash) {
+            if ($throwException) {
+                throw new Exception('Invalid CSRF token.');
+            }
+            return false;
+        }
 
         // Check for token expiration
-        if ( $timespan != null && is_int( $timespan ) && intval( substr( base64_decode( $hash ), 0, 10 ) ) + $timespan < time() )
-            if($throwException)
-                throw new Exception( 'CSRF token has expired.' );
-            else
-                return false;
+        if ($timespan != null && is_int($timespan) && intval(substr(base64_decode($hash), 0, 10)) + $timespan < time()) {
+            if ($throwException) {
+                throw new Exception('CSRF token has expired.');
+            }
+            return false;
+        }
 
         return true;
     }
 
     /**
-     * Adds extra useragent and remote_addr checks to CSRF protections.
+     * Enables origin checking for CSRF protection.
+     *
+     * This adds an extra layer of security by checking the user's IP address and
+     * user agent against the values stored in the token.
+     *
+     * @return void
      */
     public static function enableOriginCheck()
     {
@@ -80,38 +96,35 @@ class NoCSRF
     }
 
     /**
-     * CSRF token generation method. After generating the token, put it inside a hidden form field named $key.
+     * Generates a new CSRF token.
      *
-     * @param String $key The session key where the token will be stored. (Will also be the name of the hidden field name)
-     * @return String The generated, base64 encoded token.
+     * @param string $key The key under which the token will be stored in the session.
+     * @return string The generated, base64-encoded token.
      */
-    public static function generate( $key )
+    public static function generate($key)
     {
-        $extra = self::$doOriginCheck ? sha1( $_SERVER['REMOTE_ADDR'] . $_SERVER['HTTP_USER_AGENT'] ) : '';
-        // token generation (basically base64_encode any random complex string, time() is used for token expiration)
-        $token = base64_encode( time() . $extra . self::randomString( 32 ) );
-        // store the one-time token in session
-        $_SESSION[ 'csrf_' . $key ] = '1'.$token;
+        $extra = self::$doOriginCheck ? sha1($_SERVER['REMOTE_ADDR'] . $_SERVER['HTTP_USER_AGENT']) : '';
+        // Generate a random token with a timestamp for expiration
+        $token = base64_encode(time() . $extra . self::randomString(32));
+        // Store the token in the session
+        $_SESSION['csrf_' . $key] = '1' . $token;
         return $token;
     }
 
     /**
-     * Generates a random string of given $length.
+     * Generates a random string of a specified length.
      *
-     * @param Integer $length The string length.
-     * @return String The randomly generated string.
+     * @param int $length The desired length of the random string.
+     * @return string The randomly generated string.
      */
-    protected static function randomString( $length )
+    protected static function randomString($length)
     {
         $seed = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijqlmnopqrtsuvwxyz0123456789';
-        $max = strlen( $seed ) - 1;
-
+        $max = strlen($seed) - 1;
         $string = '';
-        for ( $i = 0; $i < $length; ++$i )
-            $string .= $seed{intval( mt_rand( 0.0, $max ) )};
-
+        for ($i = 0; $i < $length; ++$i) {
+            $string .= $seed[intval(mt_rand(0.0, $max))];
+        }
         return $string;
     }
-
 }
-?>

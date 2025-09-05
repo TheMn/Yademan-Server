@@ -1,42 +1,54 @@
 <?php
+/**
+ * Handles the user sign-up process using a phone number.
+ *
+ * This script processes a POST request for new user registration. It validates
+ * that the username and phone number are unique, creates a new user record in
+ * the `students` table with an encrypted password, and returns a success or
+ * failure message.
+ *
+ * POST parameters:
+ * - `USignUp`: The desired username.
+ * - `PSignUp`: The desired password.
+ * - `phoneNumber`: The user's phone number.
+ *
+ * @return void
+ */
 $MailClass = include 'Mail.inc';
 $conn = include 'Connection.php';
+
 if ($conn->connect_error) {
     die("ERROR CONNECTION " . $conn->connect_error);
 }
 
-
 try {
-    /**
-     * Handle exception if values are not set
-     */
-
-    if (isset($_POST['phoneNumber']) && isset($_POST['PSignUp']) && isset($_POST['USignUp'])){
+    if (isset($_POST['phoneNumber']) && isset($_POST['PSignUp']) && isset($_POST['USignUp'])) {
         $username = mysqli_real_escape_string($conn, $_POST['USignUp']);
         $pass = mysqli_real_escape_string($conn, $_POST['PSignUp']);
         $phone_number = mysqli_real_escape_string($conn, $_POST['phoneNumber']);
-        $salt = generateRandomString();
-        $pass = encrypt::encode($pass . $salt, $salt);
-        /**
-         * Check that the username and email should be new and unique
-         */
-        if (isUserExisted($username, NULL, $conn)) {
-            echo "نام کاربری تکراری است.";
-        }
-        elseif (isUserExisted(NULL, $phone_number, $conn))
-            echo "شماره تلفن تکراری است.";
-        else {
-            /**
-             * Add new user in table
-             */
+
+        // Check if the username or phone number already exist
+        if (isUserExisted($username, null, $conn)) {
+            echo "نام کاربری تکراری است."; // Username is duplicated.
+        } elseif (isUserExisted(null, $phone_number, $conn)) {
+            echo "شماره تلفن تکراری است."; // Phone number is duplicated.
+        } else {
+            // Generate a salt and encrypt the password
+            $salt = generateRandomString();
+            $pass_encrypted = encrypt::encode($pass . $salt, $salt);
+
+            // Create a hash and insert the new user into the database
             $hash = md5(rand(0, 1000));
-            $sql = "INSERT INTO students (user_name,password, phoneNumber,salt,hash)
-                            VALUES('$username','$pass','$phone_number','$salt','$hash')";
+            $sql = "INSERT INTO students (user_name, password, phoneNumber, salt, hash)
+                    VALUES ('$username', '$pass_encrypted', '$phone_number', '$salt', '$hash')";
+
             if ($conn->query($sql)) {
                 echo true;
-//                $MailClass.Mail::firstVerification($email, $hash, $username);
-            } else
+                // The line below is commented out, but it would have sent a verification email.
+                // $MailClass.Mail::firstVerification($email, $hash, $username);
+            } else {
                 echo false;
+            }
         }
     }
 } catch (Exception $e) {
@@ -45,9 +57,10 @@ try {
 $conn->close();
 
 /**
- * This method will create the salt string
- * @param int $length
- * @return string the result
+ * Generates a random string of a specified length.
+ *
+ * @param int $length The length of the random string to generate.
+ * @return string The generated random string.
  */
 function generateRandomString($length = 10)
 {
@@ -61,41 +74,45 @@ function generateRandomString($length = 10)
 }
 
 /**
- * This method will check if the user exist
- * @param null $username the username that should be checked
- * @param null $email the email that should be checked
- * @param $conn
- * @return bool existence of user
+ * Checks if a user exists in the database by username or phone number.
+ *
+ * @param string|null $username The username to check.
+ * @param string|null $phone_number The phone number to check.
+ * @param mysqli $conn The database connection object.
+ * @return bool True if the user exists, false otherwise.
  */
-function isUserExisted($username = NULL, $phone_number = NULL, $conn)
+function isUserExisted($username = null, $phone_number = null, $conn)
 {
     $tableName = "students";
-    if ($username != NULL) {
-        $stmt = $conn->prepare("SELECT user_name from $tableName WHERE user_name = ?");
+    if ($username != null) {
+        $stmt = $conn->prepare("SELECT user_name FROM $tableName WHERE user_name = ?");
         $stmt->bind_param("s", $username);
-    }
-    if ($phone_number != NULL) {
-        $stmt = $conn->prepare("SELECT user_name from $tableName WHERE phoneNumber = ?");
+    } elseif ($phone_number != null) {
+        $stmt = $conn->prepare("SELECT user_name FROM $tableName WHERE phoneNumber = ?");
         $stmt->bind_param("s", $phone_number);
+    } else {
+        return false;
     }
     $stmt->execute();
     $stmt->store_result();
-    if ($stmt->num_rows > 0) {
-        $stmt->close();
-        return true;
-    } else {
-        $stmt->close();
-        return false;
-    }
+    $num_rows = $stmt->num_rows;
+    $stmt->close();
+    return $num_rows > 0;
 }
+
+/**
+ * Class encrypt
+ * Provides methods for encoding and decoding strings using MCRYPT_BLOWFISH.
+ * @deprecated The mcrypt extension is deprecated. Consider using OpenSSL or Sodium instead.
+ */
 class encrypt
 {
-
     /**
-     * This method will encode the password
-     * @param $pure_string
-     * @param $encryption_key
-     * @return string the result
+     * Encodes a string using MCRYPT_BLOWFISH.
+     *
+     * @param string $pure_string The string to be encoded.
+     * @param string $encryption_key The key to use for encryption.
+     * @return string The base64-encoded encrypted string.
      */
     public static function encode($pure_string, $encryption_key)
     {
@@ -106,10 +123,11 @@ class encrypt
     }
 
     /**
-     * this method will decode the password
-     * @param $encrypted_string
-     * @param $encryption_key
-     * @return string the result
+     * Decodes a string encrypted with MCRYPT_BLOWFISH.
+     *
+     * @param string $encrypted_string The base64-encoded string to be decrypted.
+     * @param string $encryption_key The key used for encryption.
+     * @return string The decrypted string.
      */
     public static function decode($encrypted_string, $encryption_key)
     {
