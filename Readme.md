@@ -75,4 +75,4 @@ The server exposes a variety of API endpoints. Here is a brief overview of the m
 ## Client Application
 
 The client-side code and documentation for the Yademan application can be found in the following repository:
-[Yademan Client](https://github.com/M-amin-s/Yademan)
+[Yademan Client](https://github.com/Leopard-Team/Yademan)
