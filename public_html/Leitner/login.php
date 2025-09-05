@@ -1,142 +1,143 @@
 <?php
+/**
+ * Handles the user login process.
+ *
+ * This script processes a POST request for user authentication. It validates the
+ * provided username and password, and upon successful authentication, returns a
+ * JSON object containing user data, including a CSRF token and a list of
+ * purchased lesson IDs.
+ *
+ * POST parameters:
+ * - `USER`: The username.
+ * - `PASS`: The password.
+ *
+ * @return void
+ */
 session_start();
+
 $conn = include 'Connection.php';
 $CSRF = include 'noscrf.php';
+
 if ($conn->connect_error) {
     die("ERROR CONNECTION " . $conn->connect_error);
 }
-/**
- * Handle exception if user and pass are not set
- */
 
 if (isset($_POST['USER']) && isset($_POST['PASS'])) {
-
     $username = mysqli_real_escape_string($conn, $_POST['USER']);
-    $token= $CSRF . NoCSRF::generate($username);
     $pass = mysqli_real_escape_string($conn, $_POST['PASS']);
-    /**
-     * User can login only if its account is existed
-     */
-    if (isUserExisted($username, NULL, $conn)) {
-        $u = getUserByUserAndPassword($username, $pass, $conn);
-        /**
-         * Accepts the username and password
-         */
-        if ($u != null) {
 
+    // Check if the user exists
+    if (isUserExisted($username, null, $conn)) {
+        $u = getUserByUserAndPassword($username, $pass, $conn);
+
+        if ($u != null) {
+            // User authenticated successfully
             $user['success'] = true;
             $user['user_name'] = $u['user_name'];
             $user['email'] = $u['email'];
             $user['isVerified'] = $u['isVerified'];
-            if ($u['phoneNumber'] != '-1')
+            if ($u['phoneNumber'] != '-1') {
                 $user['isVerified'] = 1;
+            }
             $user['budget'] = $u['budget'];
-//            echo $token;
-            $user['token'] = $token;
+            $user['token'] = $CSRF . NoCSRF::generate($username);
             $id = $u['id'];
         } else {
-            $user['message'] = "رمز عبور صحیح نمیباشد";
+            // Invalid password
+            $user['message'] = "رمز عبور صحیح نمیباشد"; // The password is not correct
             $user['success'] = false;
         }
     } else {
-        $user['message'] = "کاربری با این نام کاربری وجود ندارد";
+        // User does not exist
+        $user['message'] = "کاربری با این نام کاربری وجود ندارد"; // No user with this username exists
         $user['success'] = false;
     }
 } else {
-    $user['message'] = "خطا";
+    // Invalid request parameters
+    $user['message'] = "خطا"; // Error
     $user['success'] = false;
 }
 
-/**
- * Sends the user as a json
- */
-//echo json_encode($user);
+// If login was successful, retrieve the list of purchased lessons
 if ($user['success']) {
-    $sql = "SELECT * FROM solds WHERE student_id='$id'";
-    $out = array();
+    $sql = "SELECT lesson_id FROM solds WHERE student_id='$id'";
     $res = $conn->query($sql);
+    $lesson_ids = array();
     if ($res->num_rows > 0) {
-        $i = 1;
-        $user['lesson_id'] = array();
         while ($row = $res->fetch_assoc()) {
-            $user['lesson_id'][$i] = (int)$row['lesson_id'];
-            $i++;
+            $lesson_ids[] = (int)$row['lesson_id'];
         }
-        $user['lesson_id'] = array_values($user['lesson_id']);
-    } else
-        $user['lesson_id'] = array();
+    }
+    $user['lesson_id'] = $lesson_ids;
 }
+
+// Return the user data as a JSON object
 echo json_encode($user);
 $conn->close();
 
 /**
- * This method will check if the user exist
- * @param null $username the username that should be checked
- * @param null $email the email that should be checked
- * @param $conn
- * @return bool existence of user
+ * Checks if a user exists in the database by username or email.
+ *
+ * @param string|null $username The username to check.
+ * @param string|null $email The email to check.
+ * @param mysqli $conn The database connection object.
+ * @return bool True if the user exists, false otherwise.
  */
-function isUserExisted($username = NULL, $email = NULL, $conn)
+function isUserExisted($username = null, $email = null, $conn)
 {
     $tableName = "students";
-    if ($username != NULL) {
-        $stmt = $conn->prepare("SELECT user_name from $tableName WHERE user_name = ?");
+    if ($username != null) {
+        $stmt = $conn->prepare("SELECT user_name FROM $tableName WHERE user_name = ?");
         $stmt->bind_param("s", $username);
-    }
-    if ($email != NULL) {
-        $stmt = $conn->prepare("SELECT user_name from $tableName WHERE email = ?");
+    } elseif ($email != null) {
+        $stmt = $conn->prepare("SELECT user_name FROM $tableName WHERE email = ?");
         $stmt->bind_param("s", $email);
+    } else {
+        return false;
     }
     $stmt->execute();
     $stmt->store_result();
-    if ($stmt->num_rows > 0) {
-        $stmt->close();
-        return true;
-    } else {
-        $stmt->close();
-        return false;
-    }
+    $num_rows = $stmt->num_rows;
+    $stmt->close();
+    return $num_rows > 0;
 }
 
 /**
- * This method will get the user with unique specifications
- * @param $user
- * @param $password
- * @param $conn
- * @return null as there is not user
+ * Retrieves and verifies a user based on username and password.
+ *
+ * @param string $user The username.
+ * @param string $password The password.
+ * @param mysqli $conn The database connection object.
+ * @return array|null The user's data as an associative array if verification is successful, otherwise null.
  */
 function getUserByUserAndPassword($user, $password, $conn)
 {
     $tableName = "students";
-    $sql = "SELECT * FROM $tableName WHERE user_name='$user' ";
+    $sql = "SELECT * FROM $tableName WHERE user_name='$user'";
     $res = $conn->query($sql);
     if ($res->num_rows > 0) {
         $row = $res->fetch_assoc();
-        $u['phoneNumber'] = $row['phoneNumber'];
-        $u['user_name'] = $row['user_name'];
-        $u['password'] = $row['password'];
-        $u['salt'] = $row['salt'];
-        $u['email'] = $row['email'];
-        $u['isVerified'] = $row['isVerified'];
-        $u['budget'] = $row['budget'];
-        $u['id'] = $row['id'];
-        $salt = $u['salt'];
-        if (trim($password . $salt) == trim(encrypt::decode($u['password'], $salt))) {
-            return $u;
+        $salt = $row['salt'];
+        if (trim($password . $salt) == trim(encrypt::decode($row['password'], $salt))) {
+            return $row;
         }
-        return NULL;
-    } else {
-        return NULL;
     }
+    return null;
 }
 
+/**
+ * Class encrypt
+ * Provides methods for encoding and decoding strings using MCRYPT_BLOWFISH.
+ * @deprecated The mcrypt extension is deprecated. Consider using OpenSSL or Sodium instead.
+ */
 class encrypt
 {
     /**
-     * This method will encode the password
-     * @param $pure_string
-     * @param $encryption_key
-     * @return string the result
+     * Encodes a string using MCRYPT_BLOWFISH.
+     *
+     * @param string $pure_string The string to be encoded.
+     * @param string $encryption_key The key to use for encryption.
+     * @return string The base64-encoded encrypted string.
      */
     public static function encode($pure_string, $encryption_key)
     {
@@ -147,10 +148,11 @@ class encrypt
     }
 
     /**
-     * this method will decode the password
-     * @param $encrypted_string
-     * @param $encryption_key
-     * @return string the result
+     * Decodes a string encrypted with MCRYPT_BLOWFISH.
+     *
+     * @param string $encrypted_string The base64-encoded string to be decrypted.
+     * @param string $encryption_key The key used for encryption.
+     * @return string The decrypted string.
      */
     public static function decode($encrypted_string, $encryption_key)
     {
@@ -159,5 +161,4 @@ class encrypt
         $decrypted_string = mcrypt_decrypt(MCRYPT_BLOWFISH, md5(base64_encode(trim($encryption_key))), base64_decode(trim($encrypted_string)), MCRYPT_MODE_ECB, $iv);
         return $decrypted_string;
     }
-
 }

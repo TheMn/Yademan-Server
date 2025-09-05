@@ -1,10 +1,11 @@
 <?php
 /**
- * The connection Class helps to create connection and avoids repeating
- * Created by PhpStorm.
- * User: TheMn
- * Date: 7/23/2017
- * Time: 8:43 AM
+ * Establishes a connection to the database and returns the connection object.
+ *
+ * This script uses predefined credentials to create a new MySQLi database connection.
+ * It is intended to be included in other PHP scripts that require database access.
+ *
+ * @return mysqli A mysqli object representing the connection to the database.
  */
 $serverName = "localhost";
 $dbUsername = "fekrafa1_yademan";

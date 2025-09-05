@@ -1,62 +1,99 @@
 <?php
 /**
- * Created by PhpStorm.
- * User: asus
- * Date: 2/23/2017
- * Time: 9:13 PM
+ * Writes and updates competition data in the database.
+ *
+ * This script handles the lifecycle of a competition, including its creation,
+ * acceptance, and completion. The action taken is determined by the `State`
+ * parameter provided in the POST request.
+ *
+ * POST parameters:
+ * - `uName1`: The username of the first user.
+ * - `uName2`: The username of the second user.
+ * - `State`: The state of the competition.
+ *   - `-1`: Starts a new competition. Requires `Field`, `uScore1`, `score`, `idz`.
+ *   - `0`: Marks a competition as accepted.
+ *   - `1`: Finishes a competition. Requires `uScore2`, `Field`.
+ * - `Field`: The field or category of the competition.
+ * - `uScore1`: The score of the first user.
+ * - `score`: The total score of the competition.
+ * - `idz`: A string of question IDs.
+ * - `uScore2`: The score of the second user.
+ *
+ * @return void
  */
 $servername = "localhost";
 $usernameDB = "id554796_leopard";
 $passwordDB = "m.emami1391";
 $dbname = "id554796_database1";
 $tablename = "Competitions";
+
+// Establish a database connection
 $conn = new mysqli($servername, $usernameDB, $passwordDB, $dbname);
 if ($conn->connect_error) {
     die("Connection failed: " . $conn->connect_error);
 }
-//isset($_POST['Field']) && isset($_POST['uScore1']) && isset($_POST['score'])
+
 if (isset($_POST['uName1']) && isset($_POST['uName2']) && isset($_POST['State'])) {
     $uName1 = $_POST['uName1'];
     $uName2 = $_POST['uName2'];
     $state = $_POST['State'];
     $field = $_POST['Field'];
-    if ($state == -1) {//Competition Started
-        if (!isUserExisted($uName2, $conn))
+
+    // State -1: Start a new competition
+    if ($state == -1) {
+        if (!isUserExisted($uName2, $conn)) {
             echo "Not Exists In Database";
-        else if ($uName2 == $uName1)
+        } elseif ($uName2 == $uName1) {
             echo "You Can't Compete With Yourself";
-        else {
+        } else {
             $uScore1 = $_POST['uScore1'];
             $score = $_POST['score'];
             $idQuestions = $_POST['idz'];
-            $sql = "INSERT INTO $tablename (userName1,userName2,uScore1,score,state,field,idQuestions) VALUES ('$uName1','$uName2', $uScore1,'$score' ,$state ,'$field' ,'$idQuestions')";
-            if ($conn->query($sql))
+            $sql = "INSERT INTO $tablename (userName1, userName2, uScore1, score, state, field, idQuestions)
+                    VALUES ('$uName1', '$uName2', $uScore1, '$score', $state, '$field', '$idQuestions')";
+            if ($conn->query($sql)) {
                 echo "Competition Started";
-            else
+            } else {
                 echo $conn->error;
+            }
         }
-    } else if ($state == 0) {//Competition Accepted
-        $sql = "UPDATE $tablename SET state='$state' WHERE (userName1='$uName1' AND userName2='$uName2') ";
-        if ($conn->query($sql))
+    }
+    // State 0: Accept a competition
+    elseif ($state == 0) {
+        $sql = "UPDATE $tablename SET state='$state' WHERE (userName1='$uName1' AND userName2='$uName2')";
+        if ($conn->query($sql)) {
             echo "Competition Accepted";
-        else
+        } else {
             echo $conn->error;
-    } else if ($state == 1) {//Competition Finished
-        if (!isset($_POST['uScore2']))
+        }
+    }
+    // State 1: Finish a competition
+    elseif ($state == 1) {
+        if (!isset($_POST['uScore2'])) {
             echo "Not Set";
-        else {
+        } else {
             $uScore2 = $_POST['uScore2'];
-            $sql = "UPDATE $tablename SET uScore2='$uScore2',state='$state' WHERE (userName1='$uName1' AND userName2='$uName2' AND field='$field')";
-            if ($conn->query($sql))
+            $sql = "UPDATE $tablename SET uScore2='$uScore2', state='$state'
+                    WHERE (userName1='$uName1' AND userName2='$uName2' AND field='$field')";
+            if ($conn->query($sql)) {
                 echo "Competition Finished";
-            else
+            } else {
                 echo $conn->error;
+            }
         }
     }
 } else {
     echo "Not Set";
 }
 $conn->close();
+
+/**
+ * Checks if a user exists in the `androidlogin` table.
+ *
+ * @param string $userName The username to check.
+ * @param mysqli $conn The database connection object.
+ * @return bool True if the user exists, false otherwise.
+ */
 function isUserExisted($userName, $conn)
 {
     if ($conn->connect_error) {
@@ -64,9 +101,5 @@ function isUserExisted($userName, $conn)
     }
     $sql = "SELECT * FROM androidlogin WHERE username='$userName'";
     $result = $conn->query($sql);
-    if ($result->num_rows > 0) {
-        return true;
-    } else {
-        return false;
-    }
+    return $result->num_rows > 0;
 }

@@ -1,139 +1,142 @@
 <?php
-session_start();
 /**
- * Users can change their password
- * Created by PhpStorm.
- * User: TheMn
- * Date: 7/26/2017
- * Time: 10:18 PM
+ * Handles user profile edits, including password and email changes.
+ *
+ * This script processes POST requests to update user information. It can handle
+ * two distinct actions based on the provided parameters:
+ * 1. Change password: Requires `username`, `oldPassword`, and `newPassword`.
+ * 2. Change email: Requires `username`, `newEmail`, and `password`.
+ *
+ * @return void
  */
+session_start();
+
 $MailClass = include 'Mail.inc';
 $conn = include "Connection.php";
 $csrf = include 'noscrf.php';
 $tableName = 'students';
 
-/**
- * Handle exception if values are not set
- */
 try {
+    // Handle password change request
     if (isset($_POST['username']) && isset($_POST['oldPassword']) && isset($_POST['newPassword'])) {
         $username = mysqli_real_escape_string($conn, $_POST['username']);
         $csrf . NoCSRF::check($username, $_POST);
         $oldPassword = mysqli_real_escape_string($conn, $_POST['oldPassword']);
         $newPassword = mysqli_real_escape_string($conn, $_POST['newPassword']);
 
-        if (isUserExisted($username, NULL, $conn)) {
+        if (isUserExisted($username, null, $conn)) {
             $u = getUserByUserAndPassword($username, $oldPassword, $conn);
-            /**
-             * Accepts the username and password
-             */
             if ($u != null) {
-                $salt = $u['salt'];
                 if ($oldPassword != $newPassword) {
-                    $newPassword = encrypt::encode($newPassword . $salt, $salt);
-                    /**
-                     * Set new password for user
-                     */
-                    $sql = "UPDATE $tableName SET password = '$newPassword' WHERE user_name = '$username'";
-                    if ($conn->query($sql))
-                        echo "رمز عبور با موفقیت تغییر کرد";
-                    else
-                        echo "اشکالی در تغییر رمز رخ داد";
-                } else
-                    echo "رمز جدید نمی تواند همان رمز سابق باشد";
+                    // Encrypt and update the new password
+                    $salt = $u['salt'];
+                    $newPassword_encrypted = encrypt::encode($newPassword . $salt, $salt);
+                    $sql = "UPDATE $tableName SET password = '$newPassword_encrypted' WHERE user_name = '$username'";
+                    if ($conn->query($sql)) {
+                        echo "رمز عبور با موفقیت تغییر کرد"; // Password changed successfully
+                    } else {
+                        echo "اشکالی در تغییر رمز رخ داد"; // An error occurred while changing the password
+                    }
+                } else {
+                    echo "رمز جدید نمی تواند همان رمز سابق باشد"; // New password cannot be the same as the old one
+                }
             } else {
-                echo "رمز عبور نامعتبر است";
+                echo "رمز عبور نامعتبر است"; // Invalid password
             }
         } else {
-            echo "نام کاربری یا رمز عبور نامعتبر است";
+            echo "نام کاربری یا رمز عبور نامعتبر است"; // Invalid username or password
         }
-    } elseif (isset($_POST['username']) && isset($_POST['newEmail']) && isset($_POST['password'])) {
-        $out = array();
+    }
+    // Handle email change request
+    elseif (isset($_POST['username']) && isset($_POST['newEmail']) && isset($_POST['password'])) {
         $password = mysqli_real_escape_string($conn, $_POST['password']);
         $email = mysqli_real_escape_string($conn, $_POST['newEmail']);
         $user = mysqli_real_escape_string($conn, $_POST['username']);
         $csrf . NoCSRF::check($user, $_POST);
-        if (getUserByUserAndPassword($user, $password, $conn) != NULL) {
-            if (!isUserExisted(null, $_POST['newEmail'], $conn)) {
+
+        if (getUserByUserAndPassword($user, $password, $conn) != null) {
+            if (!isUserExisted(null, $email, $conn)) {
+                // Update email and send verification link
                 $hash = md5(rand(0, 1000));
-                $sql = "UPDATE students set email = '$email',isVerified='0',hash ='$hash' WHERE  user_name='$user'";
+                $sql = "UPDATE students SET email = '$email', isVerified='0', hash ='$hash' WHERE user_name='$user'";
                 if ($conn->query($sql)) {
                     $MailClass . Mail::editVerification($email, $hash, $user);
-                    echo "ایمیل فعالسازی برایتان ارسال شد";
+                    echo "ایمیل فعالسازی برایتان ارسال شد"; // Activation email has been sent
                 }
             } else {
-                echo "کاربری با این ایمیل وجود دارد لطفا ایمیلی جدید وارد کنید";
+                echo "کاربری با این ایمیل وجود دارد لطفا ایمیلی جدید وارد کنید"; // A user with this email already exists
             }
-        } else echo "رمز عبور نامعتبر است";
+        } else {
+            echo "رمز عبور نامعتبر است"; // Invalid password
+        }
     }
 } catch (Exception $e) {
     echo $e->getMessage();
 }
+
 /**
- * This method will get the user with unique specifications
- * @param $user
- * @param $password
- * @param $conn
- * @return null as there is not user
+ * Retrieves and verifies a user based on username and password.
+ *
+ * @param string $user The username.
+ * @param string $password The password.
+ * @param mysqli $conn The database connection object.
+ * @return array|null The user's data as an associative array if verification is successful, otherwise null.
  */
 function getUserByUserAndPassword($user, $password, $conn)
 {
     $tableName = "students";
-    $sql = "SELECT * FROM $tableName WHERE user_name='$user' ";
+    $sql = "SELECT * FROM $tableName WHERE user_name='$user'";
     $res = $conn->query($sql);
     if ($res->num_rows > 0) {
         $row = $res->fetch_assoc();
-        $u['user_name'] = $row['user_name'];
-        $u['password'] = $row['password'];
-        $u['salt'] = $row['salt'];
-        $u['email'] = $row['email'];
-        $u['isVerified'] = $row['isVerified'];
-        $salt = $u['salt'];
-        if (trim($password . $salt) == trim(encrypt::decode($u['password'], $salt))) {
-            return $u;
+        $salt = $row['salt'];
+        if (trim($password . $salt) == trim(encrypt::decode($row['password'], $salt))) {
+            return $row;
         }
-        return NULL;
-    } else {
-        return NULL;
     }
+    return null;
 }
 
 /**
- * This method will check if the user exist
- * @param null $username the username that should be checked
- * @param null $email the email that should be checked
- * @param $conn
- * @return bool existence of user
+ * Checks if a user exists in the database by username or email.
+ *
+ * @param string|null $username The username to check.
+ * @param string|null $email The email to check.
+ * @param mysqli $conn The database connection object.
+ * @return bool True if the user exists, false otherwise.
  */
-function isUserExisted($username = NULL, $email = NULL, $conn)
+function isUserExisted($username = null, $email = null, $conn)
 {
     $tableName = "students";
-    if ($username != NULL) {
-        $stmt = $conn->prepare("SELECT user_name from $tableName WHERE user_name = ?");
+    if ($username != null) {
+        $stmt = $conn->prepare("SELECT user_name FROM $tableName WHERE user_name = ?");
         $stmt->bind_param("s", $username);
-    }
-    if ($email != NULL) {
-        $stmt = $conn->prepare("SELECT user_name from $tableName WHERE email = ?");
+    } elseif ($email != null) {
+        $stmt = $conn->prepare("SELECT user_name FROM $tableName WHERE email = ?");
         $stmt->bind_param("s", $email);
+    } else {
+        return false;
     }
     $stmt->execute();
     $stmt->store_result();
-    if ($stmt->num_rows > 0) {
-        $stmt->close();
-        return true;
-    } else {
-        $stmt->close();
-        return false;
-    }
+    $num_rows = $stmt->num_rows;
+    $stmt->close();
+    return $num_rows > 0;
 }
 
+/**
+ * Class encrypt
+ * Provides methods for encoding and decoding strings using MCRYPT_BLOWFISH.
+ * @deprecated The mcrypt extension is deprecated. Consider using OpenSSL or Sodium instead.
+ */
 class encrypt
 {
     /**
-     * This method will encode the password
-     * @param $pure_string
-     * @param $encryption_key
-     * @return string the result
+     * Encodes a string using MCRYPT_BLOWFISH.
+     *
+     * @param string $pure_string The string to be encoded.
+     * @param string $encryption_key The key to use for encryption.
+     * @return string The base64-encoded encrypted string.
      */
     public static function encode($pure_string, $encryption_key)
     {
@@ -144,10 +147,11 @@ class encrypt
     }
 
     /**
-     * this method will decode the password
-     * @param $encrypted_string
-     * @param $encryption_key
-     * @return string the result
+     * Decodes a string encrypted with MCRYPT_BLOWFISH.
+     *
+     * @param string $encrypted_string The base64-encoded string to be decrypted.
+     * @param string $encryption_key The key used for encryption.
+     * @return string The decrypted string.
      */
     public static function decode($encrypted_string, $encryption_key)
     {
